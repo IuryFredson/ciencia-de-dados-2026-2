@@ -1,0 +1,181 @@
+---
+title: "Aula 04 - Análise de vendas em R"
+lang: pt-BR
+format: html
+engine: knitr
+execute:
+  message: false
+  warning: false
+---
+
+O objetivo é repetir a análise de vendas em R, comparar os indicadores com os da Aula 03 e explorar três recortes novos. Usei a mesma planilha Online Retail e mantive os critérios de limpeza para poder comparar os resultados. [Roteiro da Aula 04](https://oandrefonseca.github.io/data-science/aulas/04-analise-vendas-r.html)
+
+## Importação e critérios
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(lubridate)
+library(readxl)
+
+num <- function(x, casas = 2) {
+  formatC(x, format = "f", digits = casas, big.mark = ".", decimal.mark = ",")
+}
+
+locais <- c("data/online_retail.xlsx", "../data/online_retail.xlsx",
+            "../../data/online_retail.xlsx")
+arquivo <- locais[file.exists(locais)][1]
+if (is.na(arquivo)) {
+  stop("Salve a planilha Online Retail em data/online_retail.xlsx, como indicado no README.")
+}
+bruto <- read_excel(
+  arquivo,
+  col_types = c("text", "text", "text", "numeric", "date", "numeric", "numeric", "text")
+)
+
+dados <- bruto |>
+  rename(fatura = InvoiceNo, codigo = StockCode, descricao = Description,
+         quantidade = Quantity, data = InvoiceDate, preco = UnitPrice,
+         cliente = CustomerID, pais = Country) |>
+  mutate(across(c(fatura, codigo, descricao, pais), ~ na_if(trimws(.x), ""))) |>
+  distinct() |>
+  mutate(receita = quantidade * preco,
+         prefixo_c = startsWith(fatura, "C"),
+         tipo = case_when(
+           if_any(c(fatura, codigo, quantidade, preco, data, pais), is.na) |
+             preco <= 0 | quantidade == 0 ~ "Anômalo",
+           prefixo_c ~ "Cancelamento C",
+           quantidade < 0 ~ "Retorno ou ajuste sem C",
+           TRUE ~ "Venda"
+         ))
+vendas <- filter(dados, tipo == "Venda")
+resumo <- dados |>
+  group_by(tipo) |>
+  summarise(linhas = n(), receita = sum(receita, na.rm = TRUE), .groups = "drop")
+knitr::kable(resumo, digits = 2)
+```
+
+Consolidei `r num(nrow(bruto) - nrow(dados), 0)` repetições exatas e mantive vendas sem identificação no total. Preço não positivo, quantidade zero e ausência de um campo essencial separam os registros anômalos. Entre as demais linhas, usei prefixo C para identificar cancelamentos e deixei quantidades negativas sem C como possíveis devoluções ou ajustes. São os mesmos critérios da Aula 03. A descrição e o ID de cliente ausentes não tornam uma venda inválida.
+
+## Indicadores comerciais
+
+```{r}
+#| results: asis
+pedidos <- vendas |>
+  group_by(fatura) |>
+  summarise(valor = sum(receita), pais = first(pais), .groups = "drop")
+servicos <- c("POST", "DOT", "M", "D", "C2", "BANK CHARGES", "AMAZONFEE")
+mercadorias <- filter(vendas, !codigo %in% servicos)
+produtos <- mercadorias |>
+  group_by(codigo) |>
+  summarise(descricao = first(descricao),
+            receita = sum(receita), unidades = sum(quantidade),
+            pedidos = n_distinct(fatura), .groups = "drop")
+paises <- vendas |>
+  group_by(pais) |>
+  summarise(receita = sum(receita), pedidos = n_distinct(fatura),
+            clientes = n_distinct(cliente, na.rm = TRUE), .groups = "drop") |>
+  arrange(desc(receita))
+clientes <- vendas |>
+  filter(!is.na(cliente)) |>
+  group_by(cliente) |>
+  summarise(receita = sum(receita), pedidos = n_distinct(fatura), .groups = "drop") |>
+  arrange(desc(receita))
+indicadores <- tibble(numero_pedidos = nrow(pedidos),
+                     receita_bruta = sum(pedidos$valor),
+                     ticket_medio = mean(pedidos$valor),
+                     ticket_mediano = median(pedidos$valor))
+cat(knitr::kable(indicadores, digits = 2), sep = "\n")
+cat("\n\n")
+for (medida in c("receita", "unidades", "pedidos")) {
+  cat(knitr::kable(head(arrange(produtos, desc(.data[[medida]])), 5),
+                   digits = 2, caption = paste("Produtos por", medida)), sep = "\n")
+  cat("\n\n")
+}
+cat(knitr::kable(head(paises, 5), digits = 2, caption = "Maiores mercados"), sep = "\n")
+cat("\n\n")
+cat(knitr::kable(head(clientes, 5), digits = 2, caption = "Maiores clientes identificados"), sep = "\n")
+```
+
+As `r num(nrow(pedidos), 0)` faturas válidas somaram £ `r num(sum(pedidos$valor))`. O ticket médio de £ `r num(mean(pedidos$valor))` ficou acima da mediana de £ `r num(median(pedidos$valor))`. As mercadorias de maior receita, maior volume e maior frequência foram, respectivamente, `r produtos$codigo[which.max(produtos$receita)]`, `r produtos$codigo[which.max(produtos$unidades)]` e `r produtos$codigo[which.max(produtos$pedidos)]`. Os serviços conhecidos ficaram fora desses rankings. O maior mercado foi `r paises$pais[1]`, e a maior receita entre clientes identificados foi de £ `r num(clientes$receita[1])`.
+
+## Cancelamentos, possíveis devoluções e extremos
+
+```{r}
+perdas <- dados |>
+  filter(tipo %in% c("Cancelamento C", "Retorno ou ajuste sem C"), receita < 0) |>
+  group_by(tipo) |>
+  summarise(linhas = n(), perda = -sum(receita), .groups = "drop")
+limite <- quantile(pedidos$valor, .75) + 1.5 * IQR(pedidos$valor)
+extremos <- filter(pedidos, valor > limite)
+linhas_grandes <- vendas |>
+  slice_max(quantidade, n = 8, with_ties = FALSE) |>
+  select(fatura, codigo, cliente, pais, quantidade, receita)
+topo <- vendas |> slice_max(quantidade, n = 1, with_ties = FALSE)
+contrapartidas <- dados |>
+  filter(codigo == topo$codigo, cliente == topo$cliente,
+         preco == topo$preco, quantidade == -topo$quantidade, data >= topo$data) |>
+  select(fatura, codigo, cliente, quantidade, receita, tipo)
+knitr::kable(perdas, digits = 2)
+knitr::kable(linhas_grandes, digits = 2)
+knitr::kable(contrapartidas, digits = 2)
+```
+
+Os cancelamentos com prefixo C somam £ `r num(sum(perdas$perda[perdas$tipo == "Cancelamento C"]))` em valores negativos. Depois dos filtros, as linhas negativas sem C elegíveis para o cálculo somam £ `r num(sum(perdas$perda[perdas$tipo == "Retorno ou ajuste sem C"]))`. O maior pedido foi `r pedidos$fatura[which.max(pedidos$valor)]`, de £ `r num(max(pedidos$valor))`. O corte de £ `r num(limite)` marcou `r num(nrow(extremos), 0)` faturas. A maior linha tem uma contrapartida na fatura `r paste(contrapartidas$fatura, collapse = ", ")`, com mesmo cliente, item e preço, mas quantidade oposta. A venda entrou no bruto, e o valor negativo reduziu o líquido.
+
+## Faturamento por mês
+
+```{r}
+mensal <- dados |>
+  filter(tipo != "Anômalo") |>
+  mutate(mes = floor_date(as.Date(data), "month"),
+         bruto = if_else(tipo == "Venda", receita, 0),
+         liquido = bruto + if_else(tipo != "Venda" & receita < 0, receita, 0)) |>
+  group_by(mes) |>
+  summarise(bruto = sum(bruto), liquido = sum(liquido), .groups = "drop")
+pico <- mensal |>
+  filter(mes < as.Date("2011-12-01")) |>
+  slice_max(bruto, n = 1, with_ties = FALSE)
+knitr::kable(mensal, digits = 2)
+ggplot(mensal, aes(mes)) +
+  geom_line(aes(y = bruto, colour = "Bruto")) +
+  geom_line(aes(y = liquido, colour = "Líquido")) +
+  labs(x = "Mês", y = "Receita em libras", colour = NULL) +
+  theme_minimal()
+```
+
+O maior mês completo foi `r format(pico$mes, "%m/%Y")`, com £ `r num(pico$bruto)`. Dezembro de 2011 termina no dia 9 na planilha e ficou fora da comparação entre meses completos. O gráfico mostra a diferença entre o bruto e o líquido, que soma os ajustes negativos aos valores válidos. O pico é útil para planejar estoque, mas um único ano não confirma que vai se repetir.
+
+## Três recortes adicionais
+
+```{r}
+trimestres <- mercadorias |>
+  filter(pais == "United Kingdom") |>
+  mutate(trimestre = floor_date(as.Date(data), "quarter")) |>
+  group_by(trimestre, codigo) |>
+  summarise(unidades = sum(quantidade), .groups = "drop") |>
+  arrange(trimestre, desc(unidades), codigo) |>
+  group_by(trimestre) |>
+  slice_head(n = 1) |>
+  ungroup()
+participacao_top10 <- sum(head(clientes$receita, 10)) / sum(clientes$receita)
+dia <- c("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
+semana <- vendas |>
+  mutate(dia_n = wday(data, week_start = 1)) |>
+  group_by(dia_n) |>
+  summarise(receita = sum(receita), dias_observados = n_distinct(as.Date(data)),
+            .groups = "drop") |>
+  mutate(dia = dia[dia_n], receita_por_dia = receita / dias_observados) |>
+  arrange(desc(receita_por_dia))
+knitr::kable(trimestres)
+knitr::kable(semana, digits = 2)
+knitr::kable(tibble(participacao_top10_pct = 100 * participacao_top10), digits = 2)
+```
+
+No Reino Unido, o líder em unidades muda entre os trimestres observados. As pontas da série têm trimestres incompletos. Os dez clientes de maior receita representam `r num(100 * participacao_top10, 1)`% das vendas com cliente identificado. Dividi a receita de cada dia da semana pelo número de datas ativas daquele dia para comparar a operação com menos influência do calendário. Por esse critério, `r semana$dia[1]` ficou na frente com £ `r num(semana$receita_por_dia[1])` por dia observado.
+
+## Recomendações
+
+1. Planejar reposição antes de `r format(pico$mes, "%m/%Y")`, o pico mensal observado, e acompanhar os produtos líderes por trimestre no Reino Unido.
+2. Acompanhar os dez maiores compradores, que respondem por `r num(100 * participacao_top10, 1)`% das vendas identificadas, e melhorar a identificação de clientes na origem.
+3. Separar os motivos de linhas negativas no sistema. Revisar primeiro os cancelamentos com prefixo C, de £ `r num(sum(perdas$perda[perdas$tipo == "Cancelamento C"]))`, e usar a categoria sem C como lista de casos para conferência.
