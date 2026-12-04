@@ -8,6 +8,9 @@ venv/
 .env.*
 !.env.example
 
+# Base de vendas baixada da UCI
+/data/
+
 # Jupyter
 .ipynb_checkpoints/
 
