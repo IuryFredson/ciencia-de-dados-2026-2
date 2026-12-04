@@ -15,17 +15,19 @@ A numeração abaixo segue o site do professor. No Classroom, os números das au
 
 | Aula | Tema | Notebook |
 | --- | --- | --- |
-| 01 | Ferramentas, ambiente e versionamento | Pendente |
-| 02 | Introdução aos dados tabulares | Pendente |
-| 03 | Análise de vendas em Python | Pendente |
-| 04 | Análise de vendas em R | Pendente |
-| 05 | Estatística descritiva | Pendente |
+| 01 | Ferramentas, ambiente e versionamento | [Aula 01](Unidade_01/Aula_01/aula_01_ambiente_versionamento.ipynb) |
+| 02 | Introdução aos dados tabulares | [Aula 02](Unidade_01/Aula_02/aula_02_dados_tabulares.ipynb) |
+| 03 | Análise de vendas em Python | [Aula 03](Unidade_01/Aula_03/aula_03_analise_vendas_python.ipynb) |
+| 04 | Análise de vendas em R | [Aula 04 no Quarto](Unidade_01/Aula_04/aula_04_analise_vendas_r.qmd) |
+| 05 | Estatística descritiva | [Aula 05](Unidade_01/Aula_05/aula_05_estatistica_descritiva.ipynb) |
 | 06 | Imputação e normalização de dados | [Aula 06](Unidade_02/Aula_06/aula_06_imputacao_normalizacao.ipynb) |
 | 07 | Estatística inferencial | [Aula 07](Unidade_02/Aula_07/aula_07_inferencia_estatistica.ipynb) |
 | 08 | Testes paramétricos | [Aula 08](Unidade_02/Aula_08/aula_08_testes_parametricos.ipynb) |
 | 09 | Testes não paramétricos | [Aula 09](Unidade_02/Aula_09/aula_09_testes_nao_parametricos.ipynb) |
 | 10 | Regressão linear | [Aula 10](Unidade_02/Aula_10/aula_10_regressao_linear.ipynb) |
 | 11 | Aprendizado não supervisionado | [Aula 11](Unidade_02/Aula_11/aula_11_aprendizado_nao_supervisionado.ipynb) |
+
+As atividades das aulas 01 a 05 foram incluídas no repositório depois das aulas 06 a 11 para completar a sequência dos roteiros.
 
 ## Como executar
 
@@ -36,7 +38,21 @@ python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 ```
 
-Abra o notebook no editor ou no Jupyter, selecione o Python da `.venv` como kernel e execute todas as células desde o início. As bases usadas nos notebooks estão em [`Unidade_02/dados`](Unidade_02/dados/) e vêm do [material oficial da disciplina](https://github.com/oandrefonseca/data-science/tree/main/aulas).
+Abra o notebook no editor ou no Jupyter, selecione o Python da `.venv` como kernel e execute todas as células desde o início.
+
+As aulas 02 a 05 usam a base **Online Retail**, de Daqing Chen (2015), licenciada em CC BY 4.0. Baixe o ZIP na [página da base na UCI](https://archive.ics.uci.edu/dataset/352/online+retail), extraia `Online Retail.xlsx` e salve como `data/online_retail.xlsx` na raiz do projeto.
+
+Para a Aula 04, instale R, Quarto e os pacotes indicados abaixo. Renderize a partir da raiz depois de salvar a planilha.
+
+```r
+install.packages(c("knitr", "rmarkdown", "dplyr", "ggplot2", "lubridate", "readxl"))
+```
+
+```powershell
+quarto render Unidade_01/Aula_04/aula_04_analise_vendas_r.qmd
+```
+
+As bases das aulas 06 a 11 estão em [`Unidade_02/dados`](Unidade_02/dados/) e vêm do [material oficial da disciplina](https://github.com/oandrefonseca/data-science/tree/main/aulas).
 
 ## Outras atividades
 
